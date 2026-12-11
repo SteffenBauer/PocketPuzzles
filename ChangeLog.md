@@ -17,6 +17,7 @@
 
 ### Fixed
 * Small memory leak when trying to resume an invalid savegame
+* Small memory leak in midend.c
 * *Boats*, *Rome*: Migrate to refactored DSF library
 
 ## 0.8.2 - 2025/08/08
