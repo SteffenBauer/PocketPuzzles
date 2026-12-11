@@ -2,16 +2,22 @@
 
 ## Nightly
 
-### Fixed
-* Small memory leak when trying to resume an invalid savegame
+### Added
+* drawing.c: Function to draw a dashed line
+* *Untangle* Configurable highlighting of clicked and adjacent vertices
+* *Untangle* Configurable style of crossing edges
 
 ### Changed
 * *Mosaic*: Simplify color palette
 * *Mosaic*: Add option to disable grey-out of unfinished hints
 * Make app backwards-compatible with Firmware V5
-* Removed unused "Game solved" message box
+* Removed unused "Game solved" message box code
 * Renamed *Creek* to *Flow*
 * Renamed the *Kropki* mode in *Unequal* to *Dots*
+
+### Fixed
+* Small memory leak when trying to resume an invalid savegame
+* *Boats*, *Rome*: Migrate to refactored DSF library
 
 ## 0.8.2 - 2025/08/08
 

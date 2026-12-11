@@ -2990,7 +2990,7 @@ static const int loopy_line_redraw_phases[] = {
 
 static void draw_dotted_vertical_line(drawing *dr, int x, int y, int w, int h, int colour) {
     int i;
-    int STEP=8;
+    int STEP=16;
 
     for (i=0;i<STEP;i+=2) {
         draw_rect(dr, x, y+ i   *h/STEP, w, h/STEP, colour);
@@ -2999,7 +2999,7 @@ static void draw_dotted_vertical_line(drawing *dr, int x, int y, int w, int h, i
 }
 static void draw_dotted_horizontal_line(drawing *dr, int x, int y, int w, int h, int colour) {
     int i;
-    int STEP=8;
+    int STEP=16;
 
     for (i=0;i<STEP;i+=2) {
         draw_rect(dr, x+ i   *w/STEP, y, w/STEP, h, colour);
@@ -3009,7 +3009,7 @@ static void draw_dotted_horizontal_line(drawing *dr, int x, int y, int w, int h,
 
 static void draw_dotted_line(drawing *dr, int x1, int y1, int x2, int y2, int colour) {
     int i, w, h;
-    int STEP=8;
+    int STEP=16;
     float ws, hs;
 
     w = x2-x1;

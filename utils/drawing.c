@@ -105,6 +105,35 @@ void draw_thick_line(drawing *dr, float thickness,
     }
 }
 
+void draw_dashed_line(drawing *dr, int width,
+                             int x1, int y1, int x2, int y2,
+                             int colour, double dashlen)
+{
+    double dx = x2 - x1;
+    double dy = y2 - y1;
+    double len = sqrt(dx * dx + dy * dy);
+    double pos;
+
+    if (len == 0)
+        return;
+
+    /* Unit vector along the line */
+    dx /= len;
+    dy /= len;
+
+    /* Equal-sized dashes and gaps */
+    for (pos = 0; pos < len; pos += 2 * dashlen) {
+        double end = min(pos + dashlen, len);
+
+        draw_thick_line(dr, width,
+                        x1 + (int)(dx * pos),
+                        y1 + (int)(dy * pos),
+                        x1 + (int)(dx * end),
+                        y1 + (int)(dy * end),
+                        colour);
+    }
+}
+
 void draw_polygon(drawing *dr, const int *coords, int npoints,
                   int fillcolour, int outlinecolour)
 {

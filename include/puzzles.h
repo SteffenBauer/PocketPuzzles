@@ -249,17 +249,19 @@ void get_random_seed(void **randseed, int *randseedsize);
 drawing *drawing_new(const drawing_api *api, midend *me, void *handle);
 void drawing_free(drawing *dr);
 void draw_text(drawing *dr, int x, int y, int fonttype, int fontsize,
-               int align, int colour, const char *text);
+     int align, int colour, const char *text);
 void draw_rect(drawing *dr, int x, int y, int w, int h, int colour);
 void draw_line(drawing *dr, int x1, int y1, int x2, int y2, int colour);
 void draw_polygon(drawing *dr, const int *coords, int npoints,
-                  int fillcolour, int outlinecolour);
+    int fillcolour, int outlinecolour);
 void draw_polygon_fallback(drawing *dr, const int *coords, int npoints,
-                           int fillcolour, int outlinecolour);
+    int fillcolour, int outlinecolour);
 void draw_circle(drawing *dr, int cx, int cy, int radius,
-                 int fillcolour, int outlinecolour);
+    int fillcolour, int outlinecolour);
 void draw_thick_line(drawing *dr, float thickness,
-             float x1, float y1, float x2, float y2, int colour);
+    float x1, float y1, float x2, float y2, int colour);
+void draw_dashed_line(drawing *dr, int width,
+    int x1, int y1, int x2, int y2, int colour, double dashlen);
 void clip(drawing *dr, int x, int y, int w, int h);
 void unclip(drawing *dr);
 void start_draw(drawing *dr);

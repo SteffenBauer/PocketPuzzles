@@ -54,7 +54,10 @@ enum {
 enum {
   PREF_SHOW_HINT_BUTTON,
   PREF_VERTEX_STYLE,
+  PREF_HIGHLIGHT_CLICKED_VERTEX,
+  PREF_HIGHLIGHT_ADJACENT_VERTICES,
   PREF_SHOW_CROSSED_EDGES,
+  PREF_CROSSED_EDGES_STYLE,
   N_PREF_ITEMS
 };
 
@@ -1052,7 +1055,10 @@ struct game_ui {
     bool hint_mode;
     point hintpoint;
     bool vertex_numbers;
+    bool highlight_clicked_vertex;
+    bool highlight_adjacent_vertices;
     bool show_crossed_edges;
+    bool crossed_edges_dashed;
 };
 
 static game_ui *new_ui(const game_state *state)
@@ -1066,7 +1072,10 @@ static game_ui *new_ui(const game_state *state)
     ui->hintpoint.y = -1;
     ui->hintpoint.d = -1;
     ui->vertex_numbers = false;
+    ui->highlight_clicked_vertex = true;
+    ui->highlight_adjacent_vertices = true;
     ui->show_crossed_edges = true;
+    ui->crossed_edges_dashed = true;
     return ui;
 }
 
@@ -1093,10 +1102,27 @@ static config_item *get_prefs(game_ui *ui)
     ret[PREF_VERTEX_STYLE].u.choices.choicekws = ":circle:number";
     ret[PREF_VERTEX_STYLE].u.choices.selected = ui->vertex_numbers;
 
+    ret[PREF_HIGHLIGHT_CLICKED_VERTEX].name = "Highlight clicked vertex";
+    ret[PREF_HIGHLIGHT_CLICKED_VERTEX].kw = "highlight-clicked-vertex";
+    ret[PREF_HIGHLIGHT_CLICKED_VERTEX].type = C_BOOLEAN;
+    ret[PREF_HIGHLIGHT_CLICKED_VERTEX].u.boolean.bval = ui->highlight_clicked_vertex;
+
+    ret[PREF_HIGHLIGHT_ADJACENT_VERTICES].name = "Highlight adjacent vertices";
+    ret[PREF_HIGHLIGHT_ADJACENT_VERTICES].kw = "highlight-adjacent-vertices";
+    ret[PREF_HIGHLIGHT_ADJACENT_VERTICES].type = C_BOOLEAN;
+    ret[PREF_HIGHLIGHT_ADJACENT_VERTICES].u.boolean.bval = ui->highlight_adjacent_vertices;
+
     ret[PREF_SHOW_CROSSED_EDGES].name = "Show edges that cross another edge";
     ret[PREF_SHOW_CROSSED_EDGES].kw = "show-crossed-edges";
     ret[PREF_SHOW_CROSSED_EDGES].type = C_BOOLEAN;
     ret[PREF_SHOW_CROSSED_EDGES].u.boolean.bval = ui->show_crossed_edges;
+
+    ret[PREF_CROSSED_EDGES_STYLE].name = "Display style for crossed edges";
+    ret[PREF_CROSSED_EDGES_STYLE].kw = "crossed-edges-style";
+    ret[PREF_CROSSED_EDGES_STYLE].type = C_CHOICES;
+    ret[PREF_CROSSED_EDGES_STYLE].u.choices.choicenames = ":Grey:Dashed";
+    ret[PREF_CROSSED_EDGES_STYLE].u.choices.choicekws = ":grey:dashed";
+    ret[PREF_CROSSED_EDGES_STYLE].u.choices.selected = ui->crossed_edges_dashed;
 
     ret[N_PREF_ITEMS].name = NULL;
     ret[N_PREF_ITEMS].type = C_END;
@@ -1108,7 +1134,10 @@ static void set_prefs(game_ui *ui, const config_item *cfg)
 {
     ui->hint_button = cfg[PREF_SHOW_HINT_BUTTON].u.boolean.bval;
     ui->vertex_numbers = cfg[PREF_VERTEX_STYLE].u.choices.selected;
+    ui->highlight_clicked_vertex = cfg[PREF_HIGHLIGHT_CLICKED_VERTEX].u.boolean.bval;
+    ui->highlight_adjacent_vertices = cfg[PREF_HIGHLIGHT_ADJACENT_VERTICES].u.boolean.bval;
     ui->show_crossed_edges = cfg[PREF_SHOW_CROSSED_EDGES].u.boolean.bval;
+    ui->crossed_edges_dashed = cfg[PREF_CROSSED_EDGES_STYLE].u.choices.selected;
 }
 
 static key_label *game_request_keys(const game_params *params, const game_ui *ui, int *nkeys)
@@ -1449,13 +1478,12 @@ static void game_redraw(drawing *dr, game_drawstate *ds,
      */
 
     for (i = 0; (e = index234(state->graph->edges, i)) != NULL; i++) {
-        if (ui->show_crossed_edges) {
-            if ((oldstate?oldstate:state)->crosses[i]) 
-                draw_thick_line(dr, 3.0, ds->x[e->a], ds->y[e->a], ds->x[e->b], ds->y[e->b], COL_CROSSEDLINE);
-            else
-                draw_thick_line(dr, 5.0, ds->x[e->a], ds->y[e->a], ds->x[e->b], ds->y[e->b], COL_LINE);
+        if (ui->show_crossed_edges && (oldstate?oldstate:state)->crosses[i]) {
+            ui->crossed_edges_dashed
+            ? draw_dashed_line(dr, 4.0, ds->x[e->a], ds->y[e->a], ds->x[e->b], ds->y[e->b], COL_LINE, 8.0)
+            : draw_thick_line(dr, 3.0, ds->x[e->a], ds->y[e->a], ds->x[e->b], ds->y[e->b], COL_CROSSEDLINE);
         } else {
-            draw_thick_line(dr, 4.0, ds->x[e->a], ds->y[e->a], ds->x[e->b], ds->y[e->b], COL_LINE);
+            draw_thick_line(dr, 5.0, ds->x[e->a], ds->y[e->a], ds->x[e->b], ds->y[e->b], COL_LINE);
         }
     }
 
@@ -1466,32 +1494,36 @@ static void game_redraw(drawing *dr, game_drawstate *ds,
      * leave the point being dragged until last.
      */
     for (j = 0; j < 3; j++) {
-        int thisc = (j == 0 ? COL_POINT : j == 1 ? COL_NEIGHBOUR : COL_DRAGPOINT);
         for (i = 0; i < state->params.n; i++) {
             int c;
+            bool is_dragpoint = ui->dragpoint == i;
+            bool is_adjacent = !is_dragpoint && ui->dragpoint >= 0 && isedge(state->graph->edges, ui->dragpoint, i);
 
-            if (ui->dragpoint == i) {
-                c = COL_DRAGPOINT;
-            } else if (ui->dragpoint >= 0 && isedge(state->graph->edges, ui->dragpoint, i)) {
-                c = ui->vertex_numbers ? COL_DRAGPOINT : COL_NEIGHBOUR;
+            if (is_dragpoint) {
+                if (j != 2) continue;
+                c = ui->highlight_clicked_vertex ? COL_DRAGPOINT : COL_POINT;
+            } else if (is_adjacent) {
+                if (j != 1) continue;
+                c = ui->highlight_adjacent_vertices
+                    ? (ui->vertex_numbers ? COL_DRAGPOINT : COL_NEIGHBOUR)
+                    : COL_POINT;
             } else {
+                if (j != 0) continue;
                 c = COL_POINT;
             }
 
-            if (c == thisc) {
-                if (ui->vertex_numbers) {
-                        char buf[80];
-                        sprintf(buf, "%d", i);
-                        draw_circle(dr, ds->x[i], ds->y[i], DRAG_THRESHOLD/2, bg, bg);
-                        draw_text(dr, ds->x[i], ds->y[i], FONT_VARIABLE,
-                                  DRAG_THRESHOLD*3/4,
-                                  ALIGN_VCENTRE|ALIGN_HCENTRE, c, buf);
-                } else {
-                    draw_circle(dr, ds->x[i], ds->y[i], CIRCLE_RADIUS,
-                                    COL_OUTLINE, COL_OUTLINE);
-                    draw_circle(dr, ds->x[i], ds->y[i], 3*CIRCLE_RADIUS/4,
-                                    c, COL_OUTLINE);
-                }
+            if (ui->vertex_numbers) {
+                char buf[80];
+                sprintf(buf, "%d", i);
+                draw_circle(dr, ds->x[i], ds->y[i], DRAG_THRESHOLD/2, bg, bg);
+                draw_text(dr, ds->x[i], ds->y[i], FONT_VARIABLE,
+                          DRAG_THRESHOLD*3/4,
+                          ALIGN_VCENTRE|ALIGN_HCENTRE, c, buf);
+            } else {
+                draw_circle(dr, ds->x[i], ds->y[i], CIRCLE_RADIUS,
+                                COL_OUTLINE, COL_OUTLINE);
+                draw_circle(dr, ds->x[i], ds->y[i], 3*CIRCLE_RADIUS/4,
+                                c, COL_OUTLINE);
             }
         }
     }
