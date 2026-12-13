@@ -2988,40 +2988,6 @@ static const int loopy_line_redraw_phases[] = {
 };
 #define NPHASES lenof(loopy_line_redraw_phases)
 
-static void draw_dotted_vertical_line(drawing *dr, int x, int y, int w, int h, int colour) {
-    int i;
-    int STEP=16;
-
-    for (i=0;i<STEP;i+=2) {
-        draw_rect(dr, x, y+ i   *h/STEP, w, h/STEP, colour);
-        draw_rect(dr, x, y+(i+1)*h/STEP, w, h/STEP, COL_BACKGROUND);
-    }
-}
-static void draw_dotted_horizontal_line(drawing *dr, int x, int y, int w, int h, int colour) {
-    int i;
-    int STEP=16;
-
-    for (i=0;i<STEP;i+=2) {
-        draw_rect(dr, x+ i   *w/STEP, y, w/STEP, h, colour);
-        draw_rect(dr, x+(i+1)*w/STEP, y, w/STEP, h, COL_BACKGROUND);
-    }
-}
-
-static void draw_dotted_line(drawing *dr, int x1, int y1, int x2, int y2, int colour) {
-    int i, w, h;
-    int STEP=16;
-    float ws, hs;
-
-    w = x2-x1;
-    h = y2-y1;
-    ws = ((float)w/(float)STEP);
-    hs = ((float)h/(float)STEP);
-    for (i=0;i<STEP;i+=2) {
-        draw_thick_line(dr, 5.0, x1+ i   *ws, y1+ i   * hs, x1+(i+1)*ws, y1+(i+1)*hs, colour);
-        draw_thick_line(dr, 5.0, x1+(i+1)*ws, y1+(i+1)* hs, x1+(i+2)*ws, y1+(i+2)*hs, COL_BACKGROUND);
-    }
-}
-
 static void game_redraw_line(drawing *dr, game_drawstate *ds,
                  const game_state *state, int i, int phase)
 {
@@ -3029,11 +2995,24 @@ static void game_redraw_line(drawing *dr, game_drawstate *ds,
     grid_edge *e = g->edges[i];
     int x1, x2, y1, y2;
     int line_colour;
+    int line_thickness;
 
-    if (state->line_errors[i])                line_colour = COL_MISTAKE;
-    else if (state->lines[i] == LINE_UNKNOWN) line_colour = COL_LINEUNKNOWN;
-    else if (state->lines[i] == LINE_NO)      line_colour = COL_FAINT;
-    else                                      line_colour = COL_FOREGROUND;
+    if (state->line_errors[i]) {
+        line_colour = COL_MISTAKE;
+        line_thickness = ds->tilesize / 30;
+    }
+    else if (state->lines[i] == LINE_UNKNOWN){
+        line_colour = COL_LINEUNKNOWN;
+        line_thickness = ds->tilesize / 30;
+    }
+    else if (state->lines[i] == LINE_NO) {
+        line_colour = COL_FAINT;
+        line_thickness = ds->tilesize / 30;
+    }
+    else {
+        line_colour = COL_FOREGROUND;
+        line_thickness = ds->tilesize / 20;
+    }
 
     if (line_colour != loopy_line_redraw_phases[phase]) return;
 
@@ -3042,38 +3021,26 @@ static void game_redraw_line(drawing *dr, game_drawstate *ds,
     grid_to_screen(ds, g, e->dot2->x, e->dot2->y, &x2, &y2);
 
     if (line_colour == COL_FAINT) {
-        draw_line(dr, x1, y1, x2, y2, line_colour);
-    } 
+        draw_line(dr, x1, y1, x2, y2, COL_FAINT);
+    }
+    else if (line_colour == COL_MISTAKE) {
+        draw_dashed_line(dr, ds->tilesize / 30, x1, y1, x2, y2, COL_MISTAKE, 8.0);
+    }
     else {
         if (x1 == x2) {
             if (y1 < y2)
-                if (state->line_errors[i])
-                    draw_dotted_vertical_line(dr, x1-2, y1, 5, y2-y1, line_colour); 
-                else
-                    draw_rect(dr, x1-2, y1, 5, y2-y1, line_colour);
+               draw_rect(dr, x1-2, y1, line_thickness, y2-y1, line_colour);
             else
-                if (state->line_errors[i])
-                    draw_dotted_vertical_line(dr, x1-2, y2, 5, y1-y2, line_colour); 
-                else
-                    draw_rect(dr, x1-2, y2, 5, y1-y2, line_colour);
+               draw_rect(dr, x1-2, y2, line_thickness, y1-y2, line_colour);
         }
         else if (y1 == y2) {
             if (x1 < x2)
-                if (state->line_errors[i])
-                    draw_dotted_horizontal_line(dr, x1, y1-2, x2-x1, 5, line_colour);
-                else
-                    draw_rect(dr, x1, y1-2, x2-x1, 5, line_colour);
+                draw_rect(dr, x1, y1-2, x2-x1, line_thickness, line_colour);
             else
-                if (state->line_errors[i])
-                    draw_dotted_horizontal_line(dr, x2, y1-2, x1-x2, 5, line_colour);    
-                else
-                    draw_rect(dr, x2, y1-2, x1-x2, 5, line_colour);
+                draw_rect(dr, x2, y1-2, x1-x2, line_thickness, line_colour);
         }
         else {
-            if (state->line_errors[i])
-                draw_dotted_line(dr, x1+0.5, y1+0.5, x2+0.5, y2+0.5, line_colour);
-            else
-                draw_thick_line(dr, 5.0, x1 + 0.5, y1 + 0.5, x2 + 0.5, y2 + 0.5, line_colour);
+            draw_thick_line(dr, (float)line_thickness, x1 + 0.5, y1 + 0.5, x2 + 0.5, y2 + 0.5, line_colour);
         }
     }
 }
@@ -3086,7 +3053,7 @@ static void game_redraw_dot(drawing *dr, game_drawstate *ds,
     int x, y;
 
     grid_to_screen(ds, g, d->x, d->y, &x, &y);
-    draw_circle(dr, x, y, ds->tilesize*2.5/32.0, COL_FOREGROUND, COL_FOREGROUND);
+    draw_circle(dr, x, y, ds->tilesize/20.0, COL_FOREGROUND, COL_FOREGROUND);
 }
 
 static bool boxes_intersect(int x0, int y0, int w0, int h0,

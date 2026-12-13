@@ -14,10 +14,13 @@
 * Removed unused "Game solved" message box code
 * Renamed *Creek* to *Flow*
 * Renamed the *Kropki* mode in *Unequal* to *Dots*
+* *Mines*: Give number of mines now as a percentage
+* *Loopy*: Use new `draw_dashed_line` function
 
 ### Fixed
 * Small memory leak when trying to resume an invalid savegame
 * Small memory leak in midend.c
+* Memory clearing bug in *Boats*
 * *Boats*, *Rome*: Migrate to refactored DSF library
 
 ## 0.8.2 - 2025/08/08

@@ -39,7 +39,7 @@ enum {
 #define FROMCOORD(x)  ( ((x) - BORDER + TILE_SIZE) / TILE_SIZE - 1 )
 
 struct game_params {
-    int w, h, n;
+    int w, h, perc;
     bool unique;
 };
 
@@ -95,19 +95,19 @@ static game_params *default_params(void)
 
     ret->w = 8;
     ret->h = 8;
-    ret->n = 22;
+    ret->perc = 25;
     ret->unique = true;
 
     return ret;
 }
 
 static const struct game_params mines_presets[] = {
-  {8, 8, 6, true},
-  {8, 8, 22, true},
+  {8, 8, 10, true},
+  {8, 8, 25, true},
   {10, 10, 10, true},
-  {10, 10, 35, true},
-  {12, 12, 15, true},
-  {12, 12, 48, true},
+  {10, 10, 25, true},
+  {12, 12, 10, true},
+  {12, 12, 25, true},
 };
 
 static bool game_fetch_preset(int i, char **name, game_params **params)
@@ -121,7 +121,7 @@ static bool game_fetch_preset(int i, char **name, game_params **params)
     ret = snew(game_params);
     *ret = mines_presets[i];
 
-    sprintf(str, "%dx%d, %d mines", ret->w, ret->h, ret->n);
+    sprintf(str, "%dx%d, %d%% mines", ret->w, ret->h, ret->perc);
 
     *name = dupstr(str);
     *params = ret;
@@ -155,10 +155,10 @@ static void decode_params(game_params *params, char const *string)
     }
     if (*p == 'n') {
         p++;
-        params->n = atoi(p);
+        params->perc = atoi(p);
         while (*p && (*p == '.' || isdigit((unsigned char)*p))) p++;
     } else {
-        params->n = params->w * params->h / 10;
+        params->perc = 30;
     }
 
     while (*p) {
@@ -181,7 +181,7 @@ static char *encode_params(const game_params *params, bool full)
      * deduced from the mine bitmap!
      */
     if (full)
-    len += sprintf(ret+len, "n%d", params->n);
+    len += sprintf(ret+len, "n%d", params->perc);
     if (full && !params->unique)
         ret[len++] = 'a';
     assert(len < lenof(ret));
@@ -208,9 +208,9 @@ static config_item *game_configure(const game_params *params)
     ret[1].u.string.sval = dupstr(buf);
 
     ret[2].name = "Mines";
-    ret[2].type = C_STRING_MORE;
-    sprintf(buf, "%d", params->n);
-    ret[2].u.string.sval = dupstr(buf);
+    ret[2].type = C_CHOICES;
+    ret[2].u.choices.choicenames = ":5%:10%:15%:20%:25%:30%:35%";
+    ret[2].u.choices.selected = (params->perc-5) / 5;
 
     ret[3].name = NULL;
     ret[3].type = C_END;
@@ -224,9 +224,7 @@ static game_params *custom_params(const config_item *cfg)
 
     ret->w = atoi(cfg[0].u.string.sval);
     ret->h = atoi(cfg[1].u.string.sval);
-    ret->n = atoi(cfg[2].u.string.sval);
-    if (strchr(cfg[2].u.string.sval, '%'))
-    ret->n = ret->n * (ret->w * ret->h) / 100;
+    ret->perc = cfg[2].u.choices.selected * 5 + 5;
     ret->unique = true;
 
     return ret;
@@ -248,16 +246,15 @@ static const char *validate_params(const game_params *params, bool full)
      * _have_ to have a gap somewhere which you can't determine the
      * position of.
      */
-    if (full && params->unique && (params->w <= 2 || params->h <= 2))
-        return "Width and height must both be greater than two";
+    if (full && params->unique && (params->w < 4 || params->h < 4))
+        return "Width and height must both be at least 4";
     if (full && params->unique && (params->w > 16 || params->h > 16))
         return "Width and height must both be at most 16";
-    if (params->n < 0)
-        return "Mine count may not be negative";
-    if (params->n < 1)
-        return "Number of mines must be greater than zero";
-    if (params->n > params->w * params->h - 9)
+
+    if ((params->perc*params->w*params->h/100) >
+        (params->w*params->h -9))
         return "Too many mines for grid size";
+
 
     /*
      * FIXME: Need more constraints here. Not sure what the
@@ -1752,26 +1749,25 @@ static char *new_game_desc(const game_params *params, random_state *rs,
      */
     int x = random_upto(rs, params->w);
     int y = random_upto(rs, params->h);
-
+    int n = params->perc*params->w*params->h/100;
     if (!interactive) {
-    /*
-     * For batch-generated grids, pre-open one square.
-     */
-    bool *grid;
-    char *desc;
-
-    grid = new_mine_layout(params->w, params->h, params->n,
-                   x, y, params->unique, rs, &desc);
-    sfree(grid);
-    return desc;
+        /*
+         * For batch-generated grids, pre-open one square.
+         */
+        bool *grid;
+        char *desc;
+        grid = new_mine_layout(params->w, params->h, n,
+                       x, y, params->unique, rs, &desc);
+        sfree(grid);
+        return desc;
     } else {
-    char *rsdesc, *desc;
+        char *rsdesc, *desc;
 
-    rsdesc = random_state_encode(rs);
-    desc = snewn(strlen(rsdesc) + 100, char);
-    sprintf(desc, "r%d,%c,%s", params->n, (char)(params->unique ? 'u' : 'a'), rsdesc);
-    sfree(rsdesc);
-    return desc;
+        rsdesc = random_state_encode(rs);
+        desc = snewn(strlen(rsdesc) + 100, char);
+        sprintf(desc, "r%d,%c,%s", n, (char)(params->unique ? 'u' : 'a'), rsdesc);
+        sfree(rsdesc);
+        return desc;
     }
 }
 
@@ -1960,11 +1956,11 @@ static game_state *new_game(midend *me, const game_params *params,
 
     state->w = params->w;
     state->h = params->h;
-    state->n = params->n;
+    wh = state->w * state->h;
+    state->n = params->perc * wh / 100;
     state->dead = state->won = false;
     state->used_solve = false;
 
-    wh = state->w * state->h;
 
     state->layout = snew(struct mine_layout);
     memset(state->layout, 0, sizeof(struct mine_layout));
