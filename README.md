@@ -16,7 +16,7 @@ The unfinished puzzles from the official collection (*Group*, *Slide*, *Sokoban*
 
 ### Compatibility
 
-Tested only on the **PocketBook Touch HD 3**, because that is the device I own. Should work on all devices with firmware 5 or higher.
+Tested only on the **PocketBook Touch HD 3**, because that is the device I own. Needs firmware 5 or higher.
 
 I received reports that the app works with these devices:
 
@@ -38,6 +38,12 @@ The app seems to work also on *Vivlio* devices, for further details see [this bl
 **Also note** The app doesn't use color mode and the code was modified to substitute colors with greyscale and textures; color devices will run in greyscale mode (usually higher resolution than color)
 
 I'm interested in reports from more devices; especially how it looks like on color screen and on devices with screen resolution different than the Touch HD 3. When submitting an issue, please provide relevant screenshots.
+
+### Incompatible devices
+
+For devices with firmware 4, [please see this fork by GitHub user Anatou](https://github.com/Anatou/PocketPuzzles)
+
+Also new Rockchip-based devices with firmware 6.11+ don't seem to work; especially *PocketBook Verta* (PB635).
 
 ### Binary app ready to install
 
