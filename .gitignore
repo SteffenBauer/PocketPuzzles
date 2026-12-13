@@ -50,3 +50,10 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+# Build outputs
+build/
+icons/icons.c
+
+# The launcher script is source, not a build artifact
+!launcher/*.app
