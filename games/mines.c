@@ -2160,13 +2160,13 @@ static config_item *get_prefs(game_ui *ui)
     cfg[PREF_CLICK_ACTIONS].u.choices.selected = ui->click_mode;
 
     cfg[PREF_HIGHLIGHT_FLAGS].name =
-        "Highlight adjacent flags when clicking on a clue";
+        "Highlight flags on clue click";
     cfg[PREF_HIGHLIGHT_FLAGS].kw = "highlight-flags";
     cfg[PREF_HIGHLIGHT_FLAGS].type = C_BOOLEAN;
     cfg[PREF_HIGHLIGHT_FLAGS].u.boolean.bval = ui->highlight_flags;
 
     cfg[PREF_QUESTION_MARKS].name =
-        "Permit marking squares with a ? instead of a flag";
+        "Allow marking with ?";
     cfg[PREF_QUESTION_MARKS].kw = "question-marks";
     cfg[PREF_QUESTION_MARKS].type = C_BOOLEAN;
     cfg[PREF_QUESTION_MARKS].u.boolean.bval = ui->question_marks;
