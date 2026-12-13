@@ -30,6 +30,7 @@ I received reports that the app works with these devices:
 * PB743  - InkPad Color 3 (see notes below)
 * PB634  - Verse Pro
 * PB700  - Era P700
+* PB635  - Verta (needs the hard-float build, see below)
 
 The app seems to work also on *Vivlio* devices, for further details see [this blog entry](https://www.liseuses.net/50-jeux-video-liseuse-vivlio-pocketbook/) (in french language)
 
@@ -38,6 +39,25 @@ The app seems to work also on *Vivlio* devices, for further details see [this bl
 **Also note** The app doesn't use color mode and the code was modified to substitute colors with greyscale and textures; color devices will run in greyscale mode (usually higher resolution than color)
 
 I'm interested in reports from more devices; especially how it looks like on color screen and on devices with screen resolution different than the Touch HD 3. When submitting an issue, please provide relevant screenshots.
+
+### PocketBook Verta (PB635) and other hard-float devices with firmware 6.11.1480+
+
+These devices only ship the hard-float loader (`/lib/ld-linux-armhf.so.3`) and refuse to load `libinkview.so` (executable stack) unless a glibc tunable is set, so regular SDK builds silently fail to start. `make armhf` builds a hard-float binary with Debian's `arm-linux-gnueabihf-gcc` (Debian buster or older) against the SDK's headers, uses 8-bit icons, and wraps it in a shell launcher. Copy the *contents* of `build/package/` into `/applications` on the device:
+
+```
+applications/SGTPuzzles.app            (launcher script)
+applications/sgtpuzzles/SGTPuzzles.bin (the app)
+```
+
+Example build in a container (Docker works the same way):
+
+```
+container run --rm --arch amd64 -v "$PWD":/src -v /path/to/SDK-B288:/sdk -w /src debian:buster-slim bash -c \
+  "echo 'deb http://archive.debian.org/debian buster main' >/etc/apt/sources.list && \
+   apt-get -o Acquire::Check-Valid-Until=false update && \
+   apt-get install -y gcc-arm-linux-gnueabihf libc6-dev-armhf-cross make && \
+   make armhf PBSDK=/sdk/usr"
+```
 
 ### Binary app ready to install
 
