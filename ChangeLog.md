@@ -6,6 +6,7 @@
 * drawing.c: Function to draw a dashed line
 * *Untangle* Configurable highlighting of clicked and adjacent vertices
 * *Untangle* Configurable style of crossing edges
+* *Mines*: Options to set a question mark, and to highlight flags
 
 ### Changed
 * *Mosaic*: Simplify color palette

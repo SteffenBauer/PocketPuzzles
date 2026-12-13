@@ -27,6 +27,8 @@ enum {
 
 enum {
     PREF_CLICK_ACTIONS,
+    PREF_HIGHLIGHT_FLAGS,
+    PREF_QUESTION_MARKS,
     N_PREF_ITEMS
 };
 
@@ -2101,6 +2103,8 @@ struct game_ui {
     int deaths;
     bool completed;
     int click_mode;
+    bool highlight_flags;
+    bool question_marks;
 };
 
 static game_ui *new_ui(const game_state *state)
@@ -2111,6 +2115,8 @@ static game_ui *new_ui(const game_state *state)
     ui->deaths = 0;
     ui->completed = false;
     ui->click_mode = 0;
+    ui->highlight_flags = false;
+    ui->question_marks = false;
     return ui;
 }
 
@@ -2142,33 +2148,100 @@ static void decode_ui(game_ui *ui, const char *encoding, const game_state *state
 
 static config_item *get_prefs(game_ui *ui)
 {
-    config_item *ret;
+    config_item *cfg;
 
-    ret = snewn(N_PREF_ITEMS+1, config_item);
+    cfg = snewn(N_PREF_ITEMS+1, config_item);
 
-    ret[PREF_CLICK_ACTIONS].name = "Short/Long click actions";
-    ret[PREF_CLICK_ACTIONS].kw = "short-long";
-    ret[PREF_CLICK_ACTIONS].type = C_CHOICES;
-    ret[PREF_CLICK_ACTIONS].u.choices.choicenames = ":Uncover/Mark:Mark/Uncover";
-    ret[PREF_CLICK_ACTIONS].u.choices.choicekws = ":uncover:mark";
-    ret[PREF_CLICK_ACTIONS].u.choices.selected = ui->click_mode;
+    cfg[PREF_CLICK_ACTIONS].name = "Short/Long click actions";
+    cfg[PREF_CLICK_ACTIONS].kw = "short-long";
+    cfg[PREF_CLICK_ACTIONS].type = C_CHOICES;
+    cfg[PREF_CLICK_ACTIONS].u.choices.choicenames = ":Uncover/Mark:Mark/Uncover";
+    cfg[PREF_CLICK_ACTIONS].u.choices.choicekws = ":uncover:mark";
+    cfg[PREF_CLICK_ACTIONS].u.choices.selected = ui->click_mode;
 
-    ret[N_PREF_ITEMS].name = NULL;
-    ret[N_PREF_ITEMS].type = C_END;
+    cfg[PREF_HIGHLIGHT_FLAGS].name =
+        "Highlight adjacent flags when clicking on a clue";
+    cfg[PREF_HIGHLIGHT_FLAGS].kw = "highlight-flags";
+    cfg[PREF_HIGHLIGHT_FLAGS].type = C_BOOLEAN;
+    cfg[PREF_HIGHLIGHT_FLAGS].u.boolean.bval = ui->highlight_flags;
 
-    return ret;
+    cfg[PREF_QUESTION_MARKS].name =
+        "Permit marking squares with a ? instead of a flag";
+    cfg[PREF_QUESTION_MARKS].kw = "question-marks";
+    cfg[PREF_QUESTION_MARKS].type = C_BOOLEAN;
+    cfg[PREF_QUESTION_MARKS].u.boolean.bval = ui->question_marks;
+
+
+    cfg[N_PREF_ITEMS].name = NULL;
+    cfg[N_PREF_ITEMS].type = C_END;
+
+    return cfg;
 }
 
 static void set_prefs(game_ui *ui, const config_item *cfg)
 {
     ui->click_mode = cfg[PREF_CLICK_ACTIONS].u.choices.selected;
+    ui->highlight_flags = cfg[PREF_HIGHLIGHT_FLAGS].u.boolean.bval;
+    ui->question_marks = cfg[PREF_QUESTION_MARKS].u.boolean.bval;
 }
 
 static void game_changed_state(game_ui *ui, const game_state *oldstate,
                                const game_state *newstate)
 {
     if (newstate->won)
-    ui->completed = true;
+        ui->completed = true;
+}
+
+/*
+ * Decide what a square should turn into when you right-click on it.
+ * Returns 0 for 'no change'.
+ */
+static int right_click_result(const game_ui *ui, int curr_cell_value)
+{
+    switch (curr_cell_value) {
+      case -2:
+        /* An empty square gets marked with a flag. */
+        return -1;
+      case -3:
+        /* A question mark turns into an empty square. This isn't
+         * conditional on ui->question_marks, because a user might
+         * change that preference in mid-game, so there might be
+         * question marks on the board even though they're turned
+         * off. */
+        return -2;
+      case -1:
+        /* A flag turns into a question mark, or straight back to
+         * empty, depending on the preference. */
+        return ui->question_marks ? -3 : -2;
+      default:
+        return 0;
+    }
+}
+
+/*
+ * Return the command used in interpret_move encoding for a right
+ * click on a square. NULL for no effect.
+ */
+static const char *right_click_command(const game_ui *ui, int vold)
+{
+    int vnew = right_click_result(ui, vold);
+
+    /*
+     * The commands PF, PE, PQ place a flag, empty or question mark
+     * respectively. But we also have the shorter command F to toggle
+     * between a flag and empty, and for save-file backwards compat
+     * with pre-question-mark versions of Mines (which didn't support
+     * the P commands) we use it if possible.
+     */
+    if ((vnew == -2 && vold == -1) || (vnew == -1 && vold == -2))
+        return "F";
+    else if (vnew == -1)
+        return "PF";
+    else if (vnew == -2)
+        return "PE";
+    else if (vnew == -3)
+        return "PQ";
+    return NULL;
 }
 
 struct game_drawstate {
@@ -2193,9 +2266,10 @@ static char *interpret_move(const game_state *from, game_ui *ui,
 {
     int cx, cy;
     char buf[256];
+    int ctile;
 
     if (from->dead || from->won)
-    return NULL;               /* no further moves permitted */
+        return NULL;               /* no further moves permitted */
 
     cx = FROMCOORD(x);
     cy = FROMCOORD(y);
@@ -2203,14 +2277,14 @@ static char *interpret_move(const game_state *from, game_ui *ui,
     if (button == ((ui->click_mode == 0) ? LEFT_BUTTON : RIGHT_BUTTON)) {
         if (cx < 0 || cx >= from->w || cy < 0 || cy >= from->h)
             return NULL;
-
+        ctile = cy*from->w+cx;
         /*
          * Mouse-downs and mouse-drags just cause highlighting
          * updates.
          */
         ui->hx = cx;
         ui->hy = cy;
-        ui->hradius = (from->grid[cy*from->w+cx] >= 0 ? 1 : 0);
+        ui->hradius = (from->grid[ctile] >= 0 ? 1 : 0);
         ui->validradius = ui->hradius;
         return MOVE_UI_UPDATE;
     }
@@ -2226,11 +2300,16 @@ static char *interpret_move(const game_state *from, game_ui *ui,
          *
          * FIXME: question marks.
          */
-        if (from->grid[cy * from->w + cx] != -2 &&
-            from->grid[cy * from->w + cx] != -1)
+        ctile = cy*from->w+cx;
+        if (from->grid[ctile] != -3 &&
+            from->grid[ctile] != -2 &&
+            from->grid[ctile] != -1)
             return NULL;
-
-        sprintf(buf, "F%d,%d", cx, cy);
+        const char *cmd;
+        cmd = right_click_command(ui, from->grid[ctile]);
+        if (!cmd)
+            return MOVE_NO_EFFECT;
+        sprintf(buf, "%s%d,%d", cmd, cx, cy);
         return dupstr(buf);
     }
 
@@ -2388,30 +2467,37 @@ static game_state *execute_move(const game_state *from, const game_ui *ui, const
     ret = dup_game(from);
 
     while (*move) {
-        if (move[0] == 'F' &&
-        sscanf(move+1, "%d,%d", &cx, &cy) == 2 &&
-        cx >= 0 && cx < from->w && cy >= 0 && cy < from->h) {
-        ret->grid[cy * from->w + cx] ^= (-2 ^ -1);
-        } else if (move[0] == 'O' &&
-               sscanf(move+1, "%d,%d", &cx, &cy) == 2 &&
-               cx >= 0 && cx < from->w && cy >= 0 && cy < from->h) {
-        open_square(ret, cx, cy);
-        } else if (move[0] == 'C' &&
-               sscanf(move+1, "%d,%d", &cx, &cy) == 2 &&
-               cx >= 0 && cx < from->w && cy >= 0 && cy < from->h) {
-        int dx, dy;
+                if (move[0] == 'F' &&
+                    sscanf(move+1, "%d,%d", &cx, &cy) == 2 &&
+                    cx >= 0 && cx < from->w && cy >= 0 && cy < from->h &&
+                    (ret->grid[cy * from->w + cx] == -1 ||
+                     ret->grid[cy * from->w + cx] == -2)) {
+                    ret->grid[cy * from->w + cx] ^= (-2 ^ -1);
+                } else if (move[0] == 'P' &&
+                    sscanf(move+2, "%d,%d", &cx, &cy) == 2 &&
+                    cx >= 0 && cx < from->w && cy >= 0 && cy < from->h) {
+                    ret->grid[cy * from->w + cx] = (
+                        move[1] == 'Q' ? -3 : move[1] == 'F' ? -1 : -2);
+                } else if (move[0] == 'O' &&
+                           sscanf(move+1, "%d,%d", &cx, &cy) == 2 &&
+                           cx >= 0 && cx < from->w && cy >= 0 && cy < from->h) {
+                    open_square(ret, cx, cy);
+                } else if (move[0] == 'C' &&
+                           sscanf(move+1, "%d,%d", &cx, &cy) == 2 &&
+                           cx >= 0 && cx < from->w && cy >= 0 && cy < from->h) {
+                    int dx, dy;
 
-        for (dy = -1; dy <= +1; dy++)
-            for (dx = -1; dx <= +1; dx++)
-            if (cx+dx >= 0 && cx+dx < ret->w &&
-                cy+dy >= 0 && cy+dy < ret->h &&
-                (ret->grid[(cy+dy)*ret->w+(cx+dx)] == -2 ||
-                 ret->grid[(cy+dy)*ret->w+(cx+dx)] == -3))
-                open_square(ret, cx+dx, cy+dy);
-        } else {
-        free_game(ret);
-        return NULL;
-        }
+                    for (dy = -1; dy <= +1; dy++)
+                        for (dx = -1; dx <= +1; dx++)
+                            if (cx+dx >= 0 && cx+dx < ret->w &&
+                                cy+dy >= 0 && cy+dy < ret->h &&
+                                (ret->grid[(cy+dy)*ret->w+(cx+dx)] == -2 ||
+                                 ret->grid[(cy+dy)*ret->w+(cx+dx)] == -3))
+                                open_square(ret, cx+dx, cy+dy);
+                } else {
+                    free_game(ret);
+                    return NULL;
+                }
 
         while (*move && *move != ';') move++;
         if (*move) move++;
@@ -2496,7 +2582,7 @@ static void game_free_drawstate(drawing *dr, game_drawstate *ds)
     sfree(ds);
 }
 
-static void draw_tile(drawing *dr, game_drawstate *ds,
+static void draw_tile(drawing *dr, game_drawstate *ds, const game_ui *ui,
                       int x, int y, int v, int bg)
 {
     if (v < 0) {
@@ -2535,7 +2621,7 @@ static void draw_tile(drawing *dr, game_drawstate *ds,
               bg);
     }
 
-    if (v == -1) {
+    if (v == -1 || v == -21) {
         /*
          * Draw a flag.
          */
@@ -2554,7 +2640,10 @@ static void draw_tile(drawing *dr, game_drawstate *ds,
         SETCOORD(0, 0.6F, 0.2F);
         SETCOORD(1, 0.6F, 0.5F);
         SETCOORD(2, 0.2F, 0.35F);
-        draw_polygon(dr, coords, 3, COL_FLAG, COL_FLAG);
+        if (v == -21 && ui->highlight_flags)
+            draw_polygon(dr, coords, 3, COL_HIGHLIGHT, COL_FLAG);
+        else
+            draw_polygon(dr, coords, 3, COL_FLAG, COL_FLAG);
 #undef SETCOORD
 
     } else if (v == -3) {
@@ -2702,12 +2791,12 @@ static void game_redraw(drawing *dr, game_drawstate *ds,
                 v |= 32;
         }
 
-        if ((v == -2 || v == -3) &&
+        if ((v == -1 || v == -2 || v == -3) &&
             (abs(x-ui->hx) <= ui->hradius && abs(y-ui->hy) <= ui->hradius))
             v -= 20;
 
         if (ds->grid[y*ds->w+x] != v || bg != ds->bg ) {
-            draw_tile(dr, ds, COORD(x), COORD(y), v, bg);
+            draw_tile(dr, ds, ui, COORD(x), COORD(y), v, bg);
             ds->grid[y*ds->w+x] = v;
         }
     }
